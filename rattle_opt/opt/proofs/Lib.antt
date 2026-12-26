@@ -1,0 +1,399 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from Rattle.lwrb_opt.crate.needs use
+    lwrb_find_opt-inner-preserved-goal,
+    lwrb_find_opt-outer-preserved-goal,
+    lwrb_find_opt-returns-then-nlen-eq1-clause-hit-goal,
+    lwrb_find_opt-returns-then-ring_match_two_seg-clause-hit-goal,
+    ring_match_two_seg-returns-clause-hit-goal,
+    slice_eq_linear-returns-then-a-b-clause-miss-goal
+from RattleGenerated.Prelude use List, Some, length, refl, true, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
+from native.Nat use mod-add-mod, mod-eq-sub-mod, mod-eq_of_lt
+from std.Logic use inl, inr
+from std.Path use ap, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, elements, lengths)
+
+pub elem_val : (xs : List ℕ) (i v : ℕ) → get_elem? xs i ≡ Some v → i < length xs → get_or xs i 0 ≡ v
+elem_val xs i v h hi = grind (get_elem?-eq-get_or xs 0 hi, h)
+
+-- Helper: if `x % m ≡ p` and `p + d < m`, then `(x + d) % m ≡ p + d`.
+pub mod_add_small : (x d p m : ℕ) → x % m ≡ p → p + d < m → (x + d) % m ≡ p + d
+mod_add_small x d p m hx hlt =
+    let h1 = sym (mod-add-mod x m d) in
+    let h2 = ap (λ v. (v + d) % m) hx in
+    let h3 = mod-eq_of_lt hlt in
+    h1 ∙ h2 ∙ h3
+
+-- Helper: if `0 < m`, `x % m ≡ p`, and `p + d ≡ m`, then `(x + d) % m ≡ 0`.
+pub mod_add_wrap0 : (x d p m : ℕ) → 0 < m → x % m ≡ p → p + d ≡ m → (x + d) % m ≡ 0
+mod_add_wrap0 x d p m hm hx heq =
+    let h1 = sym (mod-add-mod x m d) in
+    let h2 = ap (λ v. (v + d) % m) hx in
+    let h3 = ap (λ v. v % m) heq in
+    let hle : m ≤ m = omega in
+    let h4 = mod-eq-sub-mod hle in
+    let h5 : m - m ≡ 0 = omega in
+    let h6 = mod-eq_of_lt hm in
+    h1 ∙ h2 ∙ h3 ∙ h4 ∙ ap (λ v. v % m) h5 ∙ h6
+
+-- Helper: if `x % m ≡ p`, `m ≤ p + d`, and `p + d < m + m`, then `(x + d) % m ≡ p + d - m`.
+pub mod_add_wrap_sub : (x d p m : ℕ) → x % m ≡ p → m ≤ p + d → p + d < m + m → (x + d) % m ≡ p + d - m
+mod_add_wrap_sub x d p m hx hge hlt =
+    let h1 = sym (mod-add-mod x m d) in
+    let h2 = ap (λ v. (v + d) % m) hx in
+    let h3 = mod-eq-sub-mod hge in
+    let h4 : p + d - m < m = omega in
+    let h5 = mod-eq_of_lt h4 in
+    h1 ∙ h2 ∙ h3 ∙ h5
+
+-- Helper: one-step and two-step subtraction normalizes `raw` modulo `m`.
+pub mod_sub1 : (raw m : ℕ) → m ≤ raw → raw < m + m → raw % m ≡ raw - m
+mod_sub1 raw m hge hlt =
+    let h1 = mod-eq-sub-mod hge in
+    let h2 : raw - m < m = omega in
+    h1 ∙ mod-eq_of_lt h2
+
+pub mod_sub2 : (raw m : ℕ) → m + m ≤ raw → raw < m + m + m → raw % m ≡ raw - m - m
+mod_sub2 raw m hge hlt =
+    let hge1 : m ≤ raw = omega in
+    let h1 = mod-eq-sub-mod hge1 in
+    let hge2 : m ≤ raw - m = omega in
+    let h2 = mod-eq-sub-mod hge2 in
+    let hlt2 : raw - m - m < m = omega in
+    h1 ∙ h2 ∙ mod-eq_of_lt hlt2
+
+pub slice_eq_linear-returns-then-a-b-clause-miss {𝓁} : slice_eq_linear-returns-then-a-b-clause-miss-goal {𝓁}
+slice_eq_linear-returns-then-a-b-clause-miss known _ h =
+    let heq = h known.loop-i.i known.loop-i-test.is in
+    let ha = elem_val known.args.a.now (known.args.a_off + known.loop-i.i) known.element-a.value known.element-a.is omega in
+    let hb = elem_val known.args.b.now (known.args.b_off + known.loop-i.i) known.element-b.value known.element-b.is omega in
+    grind (heq, ha, hb, known.if-a-b.is)
+
+pub ring_match_two_seg-returns-clause-hit {𝓁} : ring_match_two_seg-returns-clause-hit-goal {𝓁}
+ring_match_two_seg-returns-clause-hit known _ j hj =
+    let size = length known.args.buf.now in
+    let cs = known.if-cand_start-size.cand_start in
+    let hcs : (known.args.r_ptr + known.args.skip_x) % size ≡ cs =
+        elim known.if-cand_start-size.branch
+        [ inl way ↦
+            let hge : size ≤ known.args.r_ptr + known.args.skip_x = omega in
+            let hlt : known.args.r_ptr + known.args.skip_x < size + size = omega in
+            let hsub : known.args.r_ptr + known.args.skip_x - size ≡ cs = omega in
+            mod_sub1 (known.args.r_ptr + known.args.skip_x) size hge hlt ∙ hsub
+        | inr way ↦
+            let hlt : known.args.r_ptr + known.args.skip_x < size = omega in
+            let heq : known.args.r_ptr + known.args.skip_x ≡ cs = omega in
+            mod-eq_of_lt hlt ∙ heq
+        ]
+    in
+    let part1 = known.if-avail-nlen.part1 in
+    let cases : (j < part1) ⊎ (part1 ≤ j) = omega in
+    elim cases
+    [ inl lt1 ↦
+        let hlt : cs + j < size = omega in
+        let hidx = mod_add_small (known.args.r_ptr + known.args.skip_x) j cs size hcs hlt in
+        let htr : known.slice_eq_linear.result ≡ true = grind in
+        let heq = known.slice_eq_linear.ensures.hit htr j lt1 in
+        let h0j : 0 + j ≡ j = omega in
+        ap (λ idx. get_or known.args.buf.now idx 0) hidx
+        ∙ heq
+        ∙ ap (λ idx. get_or known.args.needle.now idx 0) h0j
+    | inr ge1 ↦
+        let hge : size ≤ cs + j = omega in
+        let hlt : cs + j < size + size = omega in
+        let hidx = mod_add_wrap_sub (known.args.r_ptr + known.args.skip_x) j cs size hcs hge hlt in
+        elim known.if-part2-gt0.branch
+        [ inl way ↦
+            let j2 : j - part1 < known.part2.result = omega in
+            let heq = way.slice_eq_linear-then-part2-gt0.ensures.hit way.if-not-slice_eq_linear-then-part2-gt0.is (j - part1) j2 in
+            let hsub : cs + j - size ≡ 0 + (j - part1) = omega in
+            let hadd : part1 + (j - part1) ≡ j = omega in
+            ap (λ idx. get_or known.args.buf.now idx 0) (hidx ∙ hsub)
+            ∙ heq
+            ∙ ap (λ idx. get_or known.args.needle.now idx 0) hadd
+        | inr way ↦ omega
+        ]
+    ]
+
+pub lwrb_find_opt-returns-then-nlen-eq1-clause-hit {𝓁} : lwrb_find_opt-returns-then-nlen-eq1-clause-hit-goal {𝓁}
+lwrb_find_opt-returns-then-nlen-eq1-clause-hit known idx hsome =
+    let size = length known.args.buf.now in
+    let aidx = known.after-if-nlen-gt1.anchor_idx in
+    let apos = known.outer.anchor_pos in
+    let hrem : 0 < known.outer.rem_search = omega in
+    let hapos : (known.args.r_ptr + known.outer.seg_off + aidx) % size ≡ apos =
+        sym (known.outer.invariant.3 hrem)
+    in
+    let cur = known.inner.cur in
+    let d = known.in-Some.field-0 in
+    let hidx_eq : idx ≡ known.cand.result = grind in
+    let haidx_lt : aidx < length known.args.needle.now = grind in
+    let hhit = known.find_byte_linear.ensures.hit d known.in-Some.is in
+    let hab = elem_val known.args.needle.now aidx known.element-needle.value known.element-needle.is haidx_lt in
+    let hm : (j : ℕ) → j < length known.args.needle.now →
+        get_or known.args.buf.now ((known.args.r_ptr + idx + j) % size) 0 ≡ get_or known.args.needle.now j 0 =
+        λ j hj.
+            let hlt : apos + (cur + d) < size = omega in
+            let h1 = mod_add_small (known.args.r_ptr + known.outer.seg_off + aidx) (cur + d) apos size hapos hlt in
+            let harg : known.args.r_ptr + idx + j ≡ known.args.r_ptr + known.outer.seg_off + aidx + (cur + d) =
+                grind (hidx_eq)
+            in
+            let hpos : apos + (cur + d) ≡ apos + cur + d = omega in
+            let hidx = ap (λ x. x % size) harg ∙ h1 ∙ hpos in
+            let hjeq : aidx ≡ j = grind in
+            ap (λ p. get_or known.args.buf.now p 0) hidx
+            ∙ hhit.1
+            ∙ sym hab
+            ∙ ap (λ p. get_or known.args.needle.now p 0) hjeq
+    in
+    let hmin : (k : ℕ) → known.args.start_offset ≤ k → k < idx →
+        ¬ ((j : ℕ) → j < length known.args.needle.now →
+            get_or known.args.buf.now ((known.args.r_ptr + k + j) % size) 0 ≡ get_or known.args.needle.now j 0) =
+        λ k hk_lo hk_hi hrm.
+            let c : (k < known.outer.seg_off + cur) ⊎ (known.outer.seg_off + cur ≤ k) = omega in
+            elim c
+            [ inl lt_cur ↦ known.inner.invariant.1 k hk_lo lt_cur hrm
+            | inr ge_cur ↦
+                let off : ℕ = k - (known.outer.seg_off + cur) in
+                let hoff : off < d = omega hidx_eq in
+                let hneq = hhit.2 off hoff in
+                let hlt : apos + (cur + off) < size = omega in
+                let h1 = mod_add_small (known.args.r_ptr + known.outer.seg_off + aidx) (cur + off) apos size hapos hlt in
+                let harg : known.args.r_ptr + k + aidx ≡ known.args.r_ptr + known.outer.seg_off + aidx + (cur + off) = omega in
+                let hpos : apos + (cur + off) ≡ apos + cur + off = omega in
+                let heq = hrm aidx haidx_lt in
+                let heq2 = ap (λ p. get_or known.args.buf.now p 0) (sym hpos ∙ sym h1 ∙ sym (ap (λ x. x % size) harg)) ∙ heq ∙ hab in
+                hneq heq2
+            ]
+    in
+    (omega hidx_eq, omega hidx_eq, hm, hmin)
+
+pub lwrb_find_opt-returns-then-ring_match_two_seg-clause-hit {𝓁} : lwrb_find_opt-returns-then-ring_match_two_seg-clause-hit-goal {𝓁}
+lwrb_find_opt-returns-then-ring_match_two_seg-clause-hit known idx hsome =
+    let size = length known.args.buf.now in
+    let aidx = known.after-if-nlen-gt1.anchor_idx in
+    let oidx = known.if-anchor_idx-eq0.other_idx in
+    let apos = known.outer.anchor_pos in
+    let hrem : 0 < known.outer.rem_search = omega in
+    let hapos : (known.args.r_ptr + known.outer.seg_off + aidx) % size ≡ apos =
+        sym (known.outer.invariant.3 hrem)
+    in
+    let cur = known.inner.cur in
+    let d = known.in-Some.field-0 in
+    let hidx_eq : idx ≡ known.cand.result = grind in
+    let haidx_lt : aidx < length known.args.needle.now = grind in
+    let hoidx_lt : oidx < length known.args.needle.now = grind in
+    let hhit = known.find_byte_linear.ensures.hit d known.in-Some.is in
+    let hab = elem_val known.args.needle.now aidx known.element-needle.value known.element-needle.is haidx_lt in
+    let hob = elem_val known.args.needle.now oidx known.element-needle-2.value known.element-needle-2.is hoidx_lt in
+    let hbuf = elem_val known.args.buf.now known.if-other_pos-size-in-Some.other_pos known.element-buf.value known.element-buf.is grind in
+    let hm : (j : ℕ) → j < length known.args.needle.now →
+        get_or known.args.buf.now ((known.args.r_ptr + idx + j) % size) 0 ≡ get_or known.args.needle.now j 0 =
+        elim known.after-if-nlen-le2-then-buf-other_byte.branch
+        [ inl way ↦
+            λ j hj.
+                let jc : (j ≡ aidx) ⊎ (j ≡ oidx) = grind in
+                elim jc
+                [ inl jeq_a ↦
+                    let hlt : apos + (cur + d) < size = omega in
+                    let h1 = mod_add_small (known.args.r_ptr + known.outer.seg_off + aidx) (cur + d) apos size hapos hlt in
+                    let harg : known.args.r_ptr + idx + j ≡ known.args.r_ptr + known.outer.seg_off + aidx + (cur + d) =
+                        grind (hidx_eq, jeq_a)
+                    in
+                    let hpos : apos + (cur + d) ≡ apos + cur + d = omega in
+                    let hidx = ap (λ x. x % size) harg ∙ h1 ∙ hpos in
+                    ap (λ p. get_or known.args.buf.now p 0) hidx
+                    ∙ hhit.1
+                    ∙ sym hab
+                    ∙ ap (λ p. get_or known.args.needle.now p 0) (sym jeq_a)
+                | inr jeq_o ↦
+                    let raw = known.other_pos.result in
+                    let op = known.if-other_pos-size-in-Some.other_pos in
+                    let hop : raw % size ≡ op =
+                        elim known.if-other_pos-size.branch
+                        [ inl w1 ↦
+                            elim known.if-other_pos-size-in-Some.branch
+                            [ inl w2 ↦
+                                let hge : size + size ≤ raw = omega in
+                                let hlt : raw < size + size + size = omega in
+                                mod_sub2 raw size hge hlt ∙ omega
+                            | inr w2 ↦
+                                let hge : size ≤ raw = omega in
+                                let hlt : raw < size + size = omega in
+                                mod_sub1 raw size hge hlt ∙ omega
+                            ]
+                        | inr w1 ↦
+                            elim known.if-other_pos-size-in-Some.branch
+                            [ inl w2 ↦ omega
+                            | inr w2 ↦
+                                let hlt : raw < size = omega in
+                                mod-eq_of_lt hlt ∙ omega
+                            ]
+                        ]
+                    in
+                    let harg : known.args.r_ptr + idx + j ≡ raw = grind (hidx_eq, jeq_o) in
+                    ap (λ p. get_or known.args.buf.now p 0) (ap (λ x. x % size) harg ∙ hop)
+                    ∙ hbuf
+                    ∙ known.if-buf-other_byte.is
+                    ∙ sym hob
+                    ∙ ap (λ p. get_or known.args.needle.now p 0) (sym jeq_o)
+                ]
+        | inr way ↦
+            let hm2 = way.ring_match_two_seg.ensures.hit way.if-ring_match_two_seg.is in
+            λ j hj.
+                ap (λ c. get_or known.args.buf.now ((known.args.r_ptr + c + j) % size) 0) hidx_eq ∙ hm2 j hj
+        ]
+    in
+    let hmin : (k : ℕ) → known.args.start_offset ≤ k → k < idx →
+        ¬ ((j : ℕ) → j < length known.args.needle.now →
+            get_or known.args.buf.now ((known.args.r_ptr + k + j) % size) 0 ≡ get_or known.args.needle.now j 0) =
+        λ k hk_lo hk_hi hrm.
+            let c : (k < known.outer.seg_off + cur) ⊎ (known.outer.seg_off + cur ≤ k) = omega in
+            elim c
+            [ inl lt_cur ↦ known.inner.invariant.1 k hk_lo lt_cur hrm
+            | inr ge_cur ↦
+                let off : ℕ = k - (known.outer.seg_off + cur) in
+                let hoff : off < d = omega hidx_eq in
+                let hneq = hhit.2 off hoff in
+                let hlt : apos + (cur + off) < size = omega in
+                let h1 = mod_add_small (known.args.r_ptr + known.outer.seg_off + aidx) (cur + off) apos size hapos hlt in
+                let harg : known.args.r_ptr + k + aidx ≡ known.args.r_ptr + known.outer.seg_off + aidx + (cur + off) = omega in
+                let hpos : apos + (cur + off) ≡ apos + cur + off = omega in
+                let heq = hrm aidx haidx_lt in
+                let heq2 = ap (λ p. get_or known.args.buf.now p 0) (sym hpos ∙ sym h1 ∙ sym (ap (λ x. x % size) harg)) ∙ heq ∙ hab in
+                hneq heq2
+            ]
+    in
+    (omega hidx_eq, omega hidx_eq, hm, hmin)
+
+pub lwrb_find_opt-inner-preserved {𝓁} : lwrb_find_opt-inner-preserved-goal {𝓁}
+lwrb_find_opt-inner-preserved known =
+    let size = length known.args.buf.now in
+    let aidx = known.after-if-nlen-gt1.anchor_idx in
+    let oidx = known.if-anchor_idx-eq0.other_idx in
+    let apos = known.outer.anchor_pos in
+    let hrem : 0 < known.outer.rem_search = omega in
+    let hapos : (known.args.r_ptr + known.outer.seg_off + aidx) % size ≡ apos =
+        sym (known.outer.invariant.3 hrem)
+    in
+    let cur = known.inner.cur in
+    let haidx_lt : aidx < length known.args.needle.now = grind in
+    let hoidx_lt : oidx < length known.args.needle.now = grind in
+    let hab = elem_val known.args.needle.now aidx known.element-needle.value known.element-needle.is haidx_lt in
+    let hob = elem_val known.args.needle.now oidx known.element-needle-2.value known.element-needle-2.is hoidx_lt in
+    elim known.match-find_byte_linear.branch
+    [ inl way_none ↦
+        ( omega
+        , λ k hk_lo hk_hi hrm.
+            let c : (k < known.outer.seg_off + cur) ⊎ (known.outer.seg_off + cur ≤ k) = omega in
+            elim c
+            [ inl lt_cur ↦ known.inner.invariant.1 k hk_lo lt_cur hrm
+            | inr ge_cur ↦
+                let off : ℕ = k - (known.outer.seg_off + cur) in
+                let hoff : off < known.if-avail-rem_search.seg_len - cur = omega in
+                let hneq = known.find_byte_linear.ensures.miss way_none.in-None.is off hoff in
+                let hlt : apos + (cur + off) < size = omega in
+                let h1 = mod_add_small (known.args.r_ptr + known.outer.seg_off + aidx) (cur + off) apos size hapos hlt in
+                let harg : known.args.r_ptr + k + aidx ≡ known.args.r_ptr + known.outer.seg_off + aidx + (cur + off) = omega in
+                let hpos : apos + (cur + off) ≡ apos + cur + off = omega in
+                let heq = hrm aidx haidx_lt in
+                let heq2 = ap (λ p. get_or known.args.buf.now p 0) (sym hpos ∙ sym h1 ∙ sym (ap (λ x. x % size) harg)) ∙ heq ∙ hab in
+                hneq heq2
+            ]
+        )
+    | inr way_some ↦
+        let d = way_some.in-Some.field-0 in
+        let hhit = known.find_byte_linear.ensures.hit d way_some.in-Some.is in
+        ( omega
+        , λ k hk_lo hk_hi hrm.
+            let c1 : (k < known.outer.seg_off + cur) ⊎ (known.outer.seg_off + cur ≤ k) = omega in
+            elim c1
+            [ inl lt_cur ↦ known.inner.invariant.1 k hk_lo lt_cur hrm
+            | inr ge_cur ↦
+                let c2 : (k < way_some.cand.result) ⊎ (k ≡ way_some.cand.result) = omega in
+                elim c2
+                [ inl lt_cand ↦
+                    let off : ℕ = k - (known.outer.seg_off + cur) in
+                    let hoff : off < d = omega in
+                    let hneq = hhit.2 off hoff in
+                    let hlt : apos + (cur + off) < size = omega in
+                    let h1 = mod_add_small (known.args.r_ptr + known.outer.seg_off + aidx) (cur + off) apos size hapos hlt in
+                    let harg : known.args.r_ptr + k + aidx ≡ known.args.r_ptr + known.outer.seg_off + aidx + (cur + off) = omega in
+                    let hpos : apos + (cur + off) ≡ apos + cur + off = omega in
+                    let heq = hrm aidx haidx_lt in
+                    let heq2 = ap (λ p. get_or known.args.buf.now p 0) (sym hpos ∙ sym h1 ∙ sym (ap (λ x. x % size) harg)) ∙ heq ∙ hab in
+                    hneq heq2
+                | inr eq_cand ↦
+                    elim way_some.if-buf-other_byte.branch
+                    [ inl w_eq ↦
+                        let hno = w_eq.ring_match_two_seg.ensures.miss w_eq.if-ring_match_two_seg.is in
+                        hno (λ j hj.
+                            ap (λ c. get_or known.args.buf.now ((known.args.r_ptr + c + j) % size) 0) (sym eq_cand)
+                            ∙ hrm j hj)
+                    | inr w_ne ↦
+                        let raw = way_some.other_pos.result in
+                        let op = way_some.if-other_pos-size-in-Some.other_pos in
+                        let hop : raw % size ≡ op =
+                            elim way_some.if-other_pos-size.branch
+                            [ inl w1 ↦
+                                elim way_some.if-other_pos-size-in-Some.branch
+                                [ inl w2 ↦
+                                    let hge : size + size ≤ raw = omega in
+                                    let hlt : raw < size + size + size = omega in
+                                    mod_sub2 raw size hge hlt ∙ omega
+                                | inr w2 ↦
+                                    let hge : size ≤ raw = omega in
+                                    let hlt : raw < size + size = omega in
+                                    mod_sub1 raw size hge hlt ∙ omega
+                                ]
+                            | inr w1 ↦
+                                elim way_some.if-other_pos-size-in-Some.branch
+                                [ inl w2 ↦ omega
+                                | inr w2 ↦
+                                    let hlt : raw < size = omega in
+                                    mod-eq_of_lt hlt ∙ omega
+                                ]
+                            ]
+                        in
+                        let hbuf = elem_val known.args.buf.now op way_some.element-buf.value way_some.element-buf.is grind in
+                        let harg : known.args.r_ptr + k + oidx ≡ raw = omega eq_cand in
+                        let heq = hrm oidx hoidx_lt in
+                        let heq2 = sym hbuf ∙ ap (λ p. get_or known.args.buf.now p 0) (sym hop ∙ sym (ap (λ x. x % size) harg)) ∙ heq ∙ hob in
+                        w_ne.if-buf-other_byte.is heq2
+                    ]
+                ]
+            ]
+        )
+    ]
+
+pub lwrb_find_opt-outer-preserved {𝓁} : lwrb_find_opt-outer-preserved-goal {𝓁}
+lwrb_find_opt-outer-preserved known =
+    let size = length known.args.buf.now in
+    let aidx = known.after-if-nlen-gt1.anchor_idx in
+    let apos = known.outer.anchor_pos in
+    let seg_len = known.if-avail-rem_search.seg_len in
+    let hrem_old : 0 < known.outer.rem_search = omega in
+    let hapos : (known.args.r_ptr + known.outer.seg_off + aidx) % size ≡ apos =
+        sym (known.outer.invariant.3 hrem_old)
+    in
+    let hmod : 0 < known.rem_search.result →
+        0 ≡ (known.args.r_ptr + known.seg_off.result + aidx) % size =
+        λ hrem_new.
+            let heq : apos + seg_len ≡ size = omega in
+            let hm : 0 < size = omega in
+            let h1 = mod_add_wrap0 (known.args.r_ptr + known.outer.seg_off + aidx) seg_len apos size hm hapos heq in
+            let harg : known.args.r_ptr + known.seg_off.result + aidx ≡ known.args.r_ptr + known.outer.seg_off + aidx + seg_len = omega in
+            sym (ap (λ x. x % size) harg ∙ h1)
+    in
+    ( omega
+    , omega
+    , omega
+    , hmod
+    , λ k hk_lo hk_hi hrm.
+        let hk_cur : k < known.outer.seg_off + known.inner.cur = omega in
+        known.inner.invariant.1 k hk_lo hk_cur hrm
+    )

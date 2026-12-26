@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.lwrb_base.crate.given use lwrb_find_base-given, ring_match_at_base-given
+from Rattle.lwrb_base.specs use ring_match
+from RattleGenerated.Prelude use length, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.List use get_or
+
+abbrev pub ring_match_at_base {𝓁} : ring_match_at_base-given {𝓁, _}
+ring_match_at_base = record {
+  loop-idx = λ now.
+    (now.idx ≤ length now.needle.now)
+    × (now.p ≡ (now.r_ptr + now.skip_x + now.idx) % length now.buf.now)
+    × (now.p < length now.buf.now)
+    × ((j : ℕ) → j < now.idx →
+        get_or now.buf.now ((now.r_ptr + now.skip_x + j) % length now.buf.now) 0
+        ≡ get_or now.needle.now j 0);
+  loop-idx-measure = λ now. now.nlen - now.idx;
+}
+
+abbrev pub lwrb_find_base {𝓁} : lwrb_find_base-given {𝓁, _}
+lwrb_find_base = record {
+  loop-skip_x = λ now.
+    (now.start_offset ≤ now.skip_x)
+    × (now.skip_x ≤ now.max_x + 1)
+    × ((k : ℕ) → now.start_offset ≤ k → k < now.skip_x →
+        ¬ ring_match now.buf.now now.r_ptr k now.needle.now);
+  loop-skip_x-measure = λ now. now.max_x + 1 - now.skip_x;
+}

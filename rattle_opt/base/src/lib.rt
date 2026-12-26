@@ -1,0 +1,89 @@
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_or };
+
+/// Exact byte-by-byte circular comparison matching upstream `lwrb_find` inner loop.
+pub fn ring_match_at_base(buf: &[u8], r_ptr: usize, skip_x: usize, needle: &[u8]) -> bool
+    requires size_pos { 0 < length buf.now }
+    requires r_ptr_lt { r_ptr < length buf.now }
+    requires nlen_pos { 0 < length needle.now }
+    requires skip_bound { skip_x + length needle.now ≤ length buf.now }
+    ensures hit { result ≡ true → specs.ring_match buf.now r_ptr skip_x needle.now }
+    ensures miss { result ≡ false → ¬ specs.ring_match buf.now r_ptr skip_x needle.now }
+{
+    let size = buf.len();
+    let nlen = needle.len();
+    let mut p = r_ptr + skip_x;
+    if p >= size {
+        p -= size;
+    }
+    let mut idx: usize = 0;
+    while idx < nlen {
+        if buf[p] != needle[idx] {
+            return false;
+        }
+        p += 1;
+        if p >= size {
+            p = 0;
+        }
+        idx += 1;
+    }
+    true
+}
+
+/// Exact reference model of upstream `lwrb_find` (`lwrb/src/lwrb/lwrb.c:794-839`).
+pub fn lwrb_find_base(
+    buf: &[u8],
+    r_ptr: usize,
+    full: usize,
+    start_offset: usize,
+    needle: &[u8],
+) -> Option<usize>
+    requires size_pos { 0 < length buf.now }
+    requires r_ptr_lt { r_ptr < length buf.now }
+    requires full_lt { full < length buf.now }
+    requires nlen_pos { 0 < length needle.now }
+    ensures hit {
+        (idx : ℕ) → result ≡ Some idx →
+            (start_offset ≤ idx)
+            × (idx + length needle.now ≤ full)
+            × specs.ring_match buf.now r_ptr idx needle.now
+            × ((k : ℕ) → start_offset ≤ k → k < idx → ¬ specs.ring_match buf.now r_ptr k needle.now)
+    }
+    ensures miss {
+        result ≡ None →
+            (k : ℕ) → start_offset ≤ k → k + length needle.now ≤ full → ¬ specs.ring_match buf.now r_ptr k needle.now
+    }
+{
+    let nlen = needle.len();
+    if start_offset > full || nlen > full - start_offset {
+        return None;
+    }
+    let max_x = full - nlen;
+    let mut skip_x = start_offset;
+    while skip_x <= max_x {
+        if ring_match_at_base(buf, r_ptr, skip_x, needle) {
+            return Some(skip_x);
+        }
+        skip_x += 1;
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lwrb_find_base;
+
+    #[test]
+    fn test_base_wrap_find()
+        panics_only_if { ⊤ }
+    {
+        // size=9, r_ptr=6, full=8: logical "12345678" stored at [6,7,8,0,1,2,3,4]
+        let buf: [u8; 9] = [b'4', b'5', b'6', b'7', b'8', 0, b'1', b'2', b'3'];
+        assert_eq!(lwrb_find_base(&buf, 6, 8, 0, b"123"), Some(0));
+        assert_eq!(lwrb_find_base(&buf, 6, 8, 0, b"345"), Some(2));
+        assert_eq!(lwrb_find_base(&buf, 6, 8, 1, b"123"), None);
+        assert_eq!(lwrb_find_base(&buf, 6, 8, 0, b"678"), Some(5));
+    }
+}

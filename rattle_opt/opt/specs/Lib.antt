@@ -1,0 +1,12 @@
+from Rattle.lwrb_base.specs use ring_match
+from RattleGenerated.Prelude use List, ℕ, ◌+◌, ◌<◌, ◌≡◌, length
+from native.List use get_or
+
+-- Contiguous linear byte range equality: `a[a_off .. a_off + len] == b[b_off .. b_off + len]`.
+abbrev pub slice_eq_range : List ℕ → ℕ → List ℕ → ℕ → ℕ → Type 0
+slice_eq_range a a_off b b_off len =
+    (j : ℕ) → j < len → get_or a (a_off + j) 0 ≡ get_or b (b_off + j) 0
+
+-- Re-export `ring_match` so `lwrb_opt` contracts share the exact same predicate as `lwrb_base`.
+abbrev pub ring_match_opt : List ℕ → ℕ → ℕ → List ℕ → Type 0
+ring_match_opt = ring_match

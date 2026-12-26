@@ -1,0 +1,41 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.lwrb_opt.crate.given use
+    find_byte_linear-given, lwrb_find_opt-given, slice_eq_linear-given
+from Rattle.lwrb_opt.specs use ring_match_opt
+from RattleGenerated.Prelude use length, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≢◌, ◌≤◌
+from native.List use get_or
+
+abbrev pub slice_eq_linear {𝓁} : slice_eq_linear-given {𝓁, _}
+slice_eq_linear = record {
+  loop-i = λ now.
+    (now.i ≤ now.len)
+    × ((j : ℕ) → j < now.i → get_or now.a.now (now.a_off + j) 0 ≡ get_or now.b.now (now.b_off + j) 0);
+  loop-i-measure = λ now. now.len - now.i;
+}
+
+abbrev pub find_byte_linear {𝓁} : find_byte_linear-given {𝓁, _}
+find_byte_linear = record {
+  loop-i = λ now.
+    (now.i ≤ now.seg_len)
+    × ((k : ℕ) → k < now.i → get_or now.buf.now (now.start + k) 0 ≢ now.key);
+  loop-i-measure = λ now. now.seg_len - now.i;
+}
+
+abbrev pub lwrb_find_opt {𝓁} : lwrb_find_opt-given {𝓁, _}
+lwrb_find_opt = record {
+  outer = λ now.
+    (now.start_offset ≤ now.seg_off)
+    × (now.seg_off + now.rem_search ≡ now.start_offset + now.search_len)
+    × (now.anchor_pos < now.size)
+    × (0 < now.rem_search → now.anchor_pos ≡ (now.r_ptr + now.seg_off + now.anchor_idx) % length now.buf.now)
+    × ((k : ℕ) → now.start_offset ≤ k → k < now.seg_off →
+        ¬ ring_match_opt now.buf.now now.r_ptr k now.needle.now);
+  outer-measure = λ now. now.rem_search;
+  inner = λ now.
+    (now.cur ≤ now.seg_len)
+    × ((k : ℕ) → now.start_offset ≤ k → k < now.seg_off + now.cur →
+        ¬ ring_match_opt now.buf.now now.r_ptr k now.needle.now);
+  inner-measure = λ now. now.seg_len - now.cur;
+}

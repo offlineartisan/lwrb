@@ -1,0 +1,7 @@
+from RattleGenerated.Prelude use List, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≡◌, length
+from native.List use get_or
+
+-- Exact circular byte match of `needle` at logical offset `skip_x` from `r_ptr` in `buf`.
+abbrev pub ring_match : List ℕ → ℕ → ℕ → List ℕ → Type 0
+ring_match buf r_ptr skip_x needle =
+    (j : ℕ) → j < length needle → get_or buf ((r_ptr + skip_x + j) % length buf) 0 ≡ get_or needle j 0

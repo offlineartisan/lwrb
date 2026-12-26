@@ -1,0 +1,48 @@
+#![targets("x86_64-linux")]
+
+use lwrb_base::lwrb_find_base;
+use lwrb_opt::lwrb_find_opt;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lwrb_rattle_find_base(
+    buf: &[u8],
+    r_ptr: usize,
+    full: usize,
+    start_offset: usize,
+    needle: &[u8],
+    found_idx: &mut usize,
+) -> u8 {
+    *found_idx = 0;
+    if buf.is_empty() || needle.is_empty() || r_ptr >= buf.len() || full >= buf.len() {
+        return 0;
+    }
+    match lwrb_find_base(buf, r_ptr, full, start_offset, needle) {
+        Some(idx) => {
+            *found_idx = idx;
+            1
+        }
+        None => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn lwrb_rattle_find_opt(
+    buf: &[u8],
+    r_ptr: usize,
+    full: usize,
+    start_offset: usize,
+    needle: &[u8],
+    found_idx: &mut usize,
+) -> u8 {
+    *found_idx = 0;
+    if buf.is_empty() || needle.is_empty() || r_ptr >= buf.len() || full >= buf.len() {
+        return 0;
+    }
+    match lwrb_find_opt(buf, r_ptr, full, start_offset, needle) {
+        Some(idx) => {
+            *found_idx = idx;
+            1
+        }
+        None => 0,
+    }
+}

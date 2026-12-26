@@ -1,0 +1,191 @@
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_or };
+
+/// Contiguous linear byte slice comparison (zero wrap checks; models `memcmp`).
+pub fn slice_eq_linear(a: &[u8], a_off: usize, b: &[u8], b_off: usize, len: usize) -> bool
+    requires a_bound { a_off + len ≤ length a.now }
+    requires b_bound { b_off + len ≤ length b.now }
+    ensures hit { result ≡ true → specs.slice_eq_range a.now a_off b.now b_off len }
+    ensures miss { result ≡ false → ¬ specs.slice_eq_range a.now a_off b.now b_off len }
+{
+    let mut i: usize = 0;
+    while i < len {
+        if a[a_off + i] != b[b_off + i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Two-segment ring buffer comparison at logical offset `skip_x` (models split `memcmp`).
+pub fn ring_match_two_seg(buf: &[u8], r_ptr: usize, skip_x: usize, needle: &[u8]) -> bool
+    requires size_pos { 0 < length buf.now }
+    requires r_ptr_lt { r_ptr < length buf.now }
+    requires nlen_pos { 0 < length needle.now }
+    requires skip_bound { skip_x + length needle.now ≤ length buf.now }
+    ensures hit { result ≡ true → specs.ring_match_opt buf.now r_ptr skip_x needle.now }
+    ensures miss { result ≡ false → ¬ specs.ring_match_opt buf.now r_ptr skip_x needle.now }
+{
+    let size = buf.len();
+    let nlen = needle.len();
+    let mut cand_start = r_ptr + skip_x;
+    if cand_start >= size {
+        cand_start -= size;
+    }
+    let avail = size - cand_start;
+    let part1 = if avail < nlen { avail } else { nlen };
+    if !slice_eq_linear(buf, cand_start, needle, 0, part1) {
+        return false;
+    }
+    let part2 = nlen - part1;
+    if part2 > 0 {
+        if !slice_eq_linear(buf, 0, needle, part1, part2) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Linear byte search over contiguous slice `buf[start .. start + seg_len]` (models `memchr`).
+pub fn find_byte_linear(buf: &[u8], start: usize, seg_len: usize, key: u8) -> Option<usize>
+    requires bound { start + seg_len ≤ length buf.now }
+    ensures hit {
+        (d : ℕ) → result ≡ Some d →
+            (d < seg_len)
+            × (get_or buf.now (start + d) 0 ≡ key)
+            × ((k : ℕ) → k < d → get_or buf.now (start + k) 0 ≢ key)
+    }
+    ensures miss {
+        result ≡ None → (k : ℕ) → k < seg_len → get_or buf.now (start + k) 0 ≢ key
+    }
+{
+    let mut i: usize = 0;
+    while i < seg_len {
+        if buf[start + i] == key {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Optimized two-segment adaptive-anchor ring search matching our native `lwrb_find` patch.
+/// Proves the exact same earliest-match contract (`hit` + `miss`) as `lwrb_base::lwrb_find_base`.
+pub fn lwrb_find_opt(
+    buf: &[u8],
+    r_ptr: usize,
+    full: usize,
+    start_offset: usize,
+    needle: &[u8],
+) -> Option<usize>
+    requires size_pos { 0 < length buf.now }
+    requires r_ptr_lt { r_ptr < length buf.now }
+    requires full_lt { full < length buf.now }
+    requires nlen_pos { 0 < length needle.now }
+    ensures hit {
+        (idx : ℕ) → result ≡ Some idx →
+            (start_offset ≤ idx)
+            × (idx + length needle.now ≤ full)
+            × specs.ring_match_opt buf.now r_ptr idx needle.now
+            × ((k : ℕ) → start_offset ≤ k → k < idx → ¬ specs.ring_match_opt buf.now r_ptr k needle.now)
+    }
+    ensures miss {
+        result ≡ None →
+            (k : ℕ) → start_offset ≤ k → k + length needle.now ≤ full → ¬ specs.ring_match_opt buf.now r_ptr k needle.now
+    }
+{
+    let size = buf.len();
+    let nlen = needle.len();
+    if start_offset > full || nlen > full - start_offset {
+        return None;
+    }
+    let search_len = (full - nlen - start_offset) + 1;
+    let mut start_pos = r_ptr + start_offset;
+    if start_pos >= size {
+        start_pos -= size;
+    }
+
+    let anchor_idx: usize = if nlen > 1 && buf[start_pos] == needle[0] && needle[nlen - 1] != needle[0] {
+        nlen - 1
+    } else {
+        0
+    };
+    let anchor_byte = needle[anchor_idx];
+    let other_idx: usize = if anchor_idx == 0 { nlen - 1 } else { 0 };
+    let other_byte = needle[other_idx];
+
+    let mut anchor_pos = start_pos + anchor_idx;
+    if anchor_pos >= size {
+        anchor_pos -= size;
+    }
+
+    let mut seg_off = start_offset;
+    let mut rem_search = search_len;
+
+    'outer: while rem_search > 0 {
+        let avail = size - anchor_pos;
+        let seg_len = if avail < rem_search { avail } else { rem_search };
+        let mut cur: usize = 0;
+
+        'inner: while cur < seg_len {
+            match find_byte_linear(buf, anchor_pos + cur, seg_len - cur, anchor_byte) {
+                None => {
+                    cur = seg_len;
+                }
+                Some(d) => {
+                    let delta = cur + d;
+                    let cand = seg_off + delta;
+                    if nlen == 1 {
+                        return Some(cand);
+                    }
+                    let mut other_pos = r_ptr + cand + other_idx;
+                    if other_pos >= size {
+                        other_pos -= size;
+                    }
+                    if other_pos >= size {
+                        other_pos -= size;
+                    }
+                    if buf[other_pos] == other_byte {
+                        if nlen <= 2 || ring_match_two_seg(buf, r_ptr, cand, needle) {
+                            return Some(cand);
+                        }
+                    }
+                    cur = delta + 1;
+                }
+            }
+        }
+
+        seg_off += seg_len;
+        rem_search -= seg_len;
+        anchor_pos = 0;
+    }
+
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lwrb_find_opt;
+    use lwrb_base::lwrb_find_base;
+
+    #[test]
+    fn test_opt_matches_base_wrap_and_anchor()
+        panics_only_if { ⊤ }
+    {
+        let buf: [u8; 9] = [b'4', b'5', b'6', b'7', b'8', 0, b'1', b'2', b'3'];
+        for r_ptr in 0..9 {
+            for start_off in 0..9 {
+                let b = lwrb_find_base(&buf, r_ptr, 8, start_off, b"345");
+                let o = lwrb_find_opt(&buf, r_ptr, 8, start_off, b"345");
+                assert_eq!(b, o);
+            }
+        }
+        // Adversarial repeated prefix triggering anchor_idx = len - 1
+        let mut rep: [u8; 33] = [b'A'; 33];
+        rep[30] = b'B';
+        assert_eq!(lwrb_find_base(&rep, 5, 32, 0, b"AAAB"), lwrb_find_opt(&rep, 5, 32, 0, b"AAAB"));
+    }
+}
