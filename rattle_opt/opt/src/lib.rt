@@ -72,7 +72,7 @@ pub fn find_byte_linear(buf: &[u8], start: usize, seg_len: usize, key: u8) -> Op
     None
 }
 
-/// Optimized two-segment adaptive-anchor ring search matching our native `lwrb_find` patch.
+/// Optimized two-segment adaptive-anchor ring search for comparison with the native mismatch search.
 /// Proves the exact same earliest-match contract (`hit` + `miss`) as `lwrb_base::lwrb_find_base`.
 pub fn lwrb_find_opt(
     buf: &[u8],
