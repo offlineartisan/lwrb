@@ -827,6 +827,26 @@ lwrb_find(const lwrb_t* buff, const void* bts, lwrb_sz_t len, lwrb_sz_t start_of
     /* Number of start positions left to check, including the current one */
     remaining = full - start_offset - len + 1;
 
+    /* A single byte can be found in at most two linear spans. Avoid memchr for an immediate match. */
+    if (len == 1) {
+        if (buff->buff[search_start_pos] == needle[0]) {
+            *found_idx = start_offset;
+            return 1;
+        }
+        while (remaining > 0) {
+            lwrb_sz_t span = BUF_MIN(remaining, buff->size - search_start_pos);
+            const uint8_t* hit = BUF_MEMCHR(&buff->buff[search_start_pos], needle[0], span);
+            if (hit != NULL) {
+                *found_idx = start_offset + (lwrb_sz_t)(hit - &buff->buff[search_start_pos]);
+                return 1;
+            }
+            remaining -= span;
+            start_offset += span;
+            search_start_pos = 0;
+        }
+        return 0;
+    }
+
     /* Each iteration checks one start position. If there is no match, it decides how far to move the start */
     while (remaining > 0) {
         lwrb_sz_t r_ptr = search_start_pos, n_idx = 0, skip = 1;
