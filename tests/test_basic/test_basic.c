@@ -300,6 +300,18 @@ test_run(void) {
             printf("1-byte wrapped lwrb_find failed (idx=%lu)\r\n", (unsigned long)idx);
             retval = -1;
         }
+        if (lwrb_find(&srb, "B", 1, 34, &idx) != 1 || idx != 63) {
+            printf("Last-byte search with start_offset failed (idx=%lu)\r\n", (unsigned long)idx);
+            retval = -1;
+        }
+        if (lwrb_find(&srb, "W", 1, 13, &idx) != 1 || idx != 13) {
+            printf("Immediate match with start_offset failed (idx=%lu)\r\n", (unsigned long)idx);
+            retval = -1;
+        }
+        if (lwrb_find(&srb, "\rX", 2, 0, &idx) != 0 || idx != 0) {
+            printf("Two-byte search with matching first byte failed (idx=%lu)\r\n", (unsigned long)idx);
+            retval = -1;
+        }
         if (lwrb_find(&srb, "WXYQ!", 5, 0, &idx) != 0 || idx != 0) {
             printf("Wrap-spanning mismatch lwrb_find failed (idx=%lu)\r\n", (unsigned long)idx);
             retval = -1;
